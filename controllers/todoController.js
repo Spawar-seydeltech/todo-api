@@ -36,22 +36,29 @@ export async function getAllTodos(req, res, next) {
     next(err);
   }
 }
-export function getTodoById(req, res) {
+
+export async function getTodoById(req, res, next) {
   try {
     const id = parseInt(req.params.id);
-    const index = todos.findIndex((todo) => todo.id === id);
-    if (index === -1) {
+
+    const result = await pool.query("SELECT * FROM todo_list WHERE id = $1", [
+      id,
+    ]);
+
+    if (result.rows.length === 0) {
       return res.status(404).json({ message: "Todo not found" });
     }
-    res
-      .status(200)
-      .json({ message: "Searched Successfully", todo: todos[index] });
+
+    res.status(200).json({
+      message: "Searched Successfully",
+      todo: result.rows[0],
+    });
   } catch (err) {
     next(err);
   }
 }
 
-export function createTodo(req, res, next) {
+export async function createTodo(req, res, next) {
   try {
     const { title } = req.body;
 
@@ -59,58 +66,71 @@ export function createTodo(req, res, next) {
       return res.status(400).json({ message: "title cannot be blank" });
     }
 
-    const newTodo = {
-      id: todos.length + 1,
-      title: title.trim(),
-      completed: false,
-    };
-    todos.push(newTodo);
+    const result = await pool.query(
+      "INSERT INTO todo_list (title, completed) VALUES ($1, false) RETURNING *",
+      [title.trim()],
+    );
 
-    res.status(201).json(newTodo);
+    res.status(201).json(result.rows[0]);
   } catch (err) {
     next(err);
   }
 }
 
-export function updateTodo(req, res) {
+export async function updateTodo(req, res, next) {
   try {
     const id = parseInt(req.params.id);
     const { title, completed } = req.body;
-    const index = todos.findIndex((todo) => todo.id === id);
 
-    if (index === -1) {
+    if (title !== undefined && title.trim() === "") {
+      return res.status(400).json({ message: "title cannot be blank" });
+    }
+
+    const checkTodo = await pool.query(
+      "SELECT * FROM todo_list WHERE id = $1",
+      [id],
+    );
+
+    if (checkTodo.rows.length === 0) {
       return res.status(404).json({ message: "Todo not found" });
     }
 
-    if (title !== undefined) {
-      if (title.trim() === "") {
-        return res.status(400).json({ message: "title cannot be blank" });
-      }
-      todos[index].title = title.trim();
-    }
+    const currentTodo = checkTodo.rows[0];
+    const updatedTitle = title !== undefined ? title.trim() : currentTodo.title;
+    const updatedCompleted =
+      completed !== undefined ? completed : currentTodo.completed;
 
-    if (completed !== undefined) {
-      todos[index].completed = completed;
-    }
+    const result = await pool.query(
+      "UPDATE todo_list SET title = $1, completed = $2 WHERE id = $3 RETURNING *",
+      [updatedTitle, updatedCompleted, id],
+    );
 
-    res
-      .status(200)
-      .json({ message: "Updated Successfully", todo: todos[index] });
+    res.status(200).json({
+      message: "Updated Successfully",
+      todo: result.rows[0],
+    });
   } catch (err) {
     next(err);
   }
 }
 
-export function deleteTodo(req, res) {
+export async function deleteTodo(req, res, next) {
   try {
-    const id = parseInt(req.params?.id);
+    const id = parseInt(req.params.id);
 
-    const index = todos.findIndex((todo) => todo.id === id);
-    if (index === -1) {
+    const result = await pool.query(
+      "DELETE FROM todo_list WHERE id = $1 RETURNING *",
+      [id],
+    );
+
+    if (result.rows.length === 0) {
       return res.status(404).json({ message: "Todo not found" });
     }
-    const deleteTodo = todos.splice(index, 1)[0];
-    res.status(200).json({ message: "Delete Successfully", deleteTodo });
+
+    res.status(200).json({
+      message: "Deleted Successfully",
+      deletedTodo: result.rows[0],
+    });
   } catch (err) {
     next(err);
   }
