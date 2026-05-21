@@ -1,36 +1,12 @@
-// const todos = [
-//   {
-//     id: 1,
-//     title: "Set up project repository",
-//     completed: true,
-//   },
-//   {
-//     id: 2,
-//     title: "Design database schema",
-//     completed: true,
-//   },
-//   {
-//     id: 3,
-//     title: "Create authentication API",
-//     completed: false,
-//   },
-//   {
-//     id: 4,
-//     title: "Develop frontend dashboard",
-//     completed: false,
-//   },
-//   {
-//     id: 5,
-//     title: "Write unit tests",
-//     completed: false,
-//   },
-// ];
-
 import pool from "../db.js";
 
 export async function getAllTodos(req, res, next) {
   try {
-    const result = await pool.query("SELECT * FROM todo_list");
+    const userId = req.user.id;
+    const result = await pool.query(
+      "SELECT * FROM todo_list WHERE user_id = $1",
+      [userId],
+    );
     res.status(200).json(result.rows);
   } catch (err) {
     next(err);
@@ -40,10 +16,12 @@ export async function getAllTodos(req, res, next) {
 export async function getTodoById(req, res, next) {
   try {
     const id = parseInt(req.params.id);
+    const userId = req.user.id;
 
-    const result = await pool.query("SELECT * FROM todo_list WHERE id = $1", [
-      id,
-    ]);
+    const result = await pool.query(
+      "SELECT * FROM todo_list WHERE id = $1 AND user_id = $2",
+      [id, userId],
+    );
 
     if (result.rows.length === 0) {
       return res.status(404).json({ message: "Todo not found" });
@@ -61,14 +39,15 @@ export async function getTodoById(req, res, next) {
 export async function createTodo(req, res, next) {
   try {
     const { title } = req.body;
+    const userId = req.user.id;
 
     if (title === undefined || title.trim() === "") {
       return res.status(400).json({ message: "title cannot be blank" });
     }
 
     const result = await pool.query(
-      "INSERT INTO todo_list (title, completed) VALUES ($1, false) RETURNING *",
-      [title.trim()],
+      "INSERT INTO todo_list (title, completed, user_id) VALUES ($1, false, $2) RETURNING *",
+      [title.trim(), userId],
     );
 
     res.status(201).json(result.rows[0]);
@@ -80,6 +59,7 @@ export async function createTodo(req, res, next) {
 export async function updateTodo(req, res, next) {
   try {
     const id = parseInt(req.params.id);
+    const userId = req.user.id;
     const { title, completed } = req.body;
 
     if (title !== undefined && title.trim() === "") {
@@ -87,8 +67,8 @@ export async function updateTodo(req, res, next) {
     }
 
     const checkTodo = await pool.query(
-      "SELECT * FROM todo_list WHERE id = $1",
-      [id],
+      "SELECT * FROM todo_list WHERE id = $1 AND user_id = $2",
+      [id, userId],
     );
 
     if (checkTodo.rows.length === 0) {
@@ -101,8 +81,8 @@ export async function updateTodo(req, res, next) {
       completed !== undefined ? completed : currentTodo.completed;
 
     const result = await pool.query(
-      "UPDATE todo_list SET title = $1, completed = $2 WHERE id = $3 RETURNING *",
-      [updatedTitle, updatedCompleted, id],
+      "UPDATE todo_list SET title = $1, completed = $2 WHERE id = $3 AND user_id = $4 RETURNING *",
+      [updatedTitle, updatedCompleted, id, userId],
     );
 
     res.status(200).json({
@@ -117,10 +97,11 @@ export async function updateTodo(req, res, next) {
 export async function deleteTodo(req, res, next) {
   try {
     const id = parseInt(req.params.id);
+    const userId = req.user.id;
 
     const result = await pool.query(
-      "DELETE FROM todo_list WHERE id = $1 RETURNING *",
-      [id],
+      "DELETE FROM todo_list WHERE id = $1 AND user_id = $2 RETURNING *",
+      [id, userId],
     );
 
     if (result.rows.length === 0) {
